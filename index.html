@@ -130,11 +130,11 @@ window.openChat=function(){
   chat.classList.add("open");nick.value=myName;
   if(started)return;started=true;
   if(!roomCode){
-    const entered=prompt("Inserisci il codice stanza condiviso (20-64 caratteri casuali: lettere, numeri, trattini o underscore). Chiunque abbia il codice può leggere e inviare messaggi.");
+    const entered=prompt("Inserisci il codice stanza che userete entrambi (4-64 lettere, numeri, trattini o underscore). Chiunque lo indovina può leggere e inviare messaggi.");
     if(entered===null){chat.classList.remove("open");started=false;return;}
     roomCode=entered.trim();
-    if(!/^[A-Za-z0-9_-]{20,64}$/.test(roomCode)){
-      note("Codice non valido: deve avere almeno 20 caratteri e contenere solo lettere, numeri, trattini o underscore.");
+    if(!/^[A-Za-z0-9_-]{4,64}$/.test(roomCode)){
+      note("Codice non valido: deve avere almeno 4 caratteri e contenere solo lettere, numeri, trattini o underscore.");
       started=false;return;
     }
     try{localStorage.setItem("calc-room",roomCode);}catch(e){}
