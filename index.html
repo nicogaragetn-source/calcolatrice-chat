@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Calcolatrice</title>
+<meta name="claude:search" content="Una calcolatrice semplice con le quattro operazioni. Nasconde una chat segreta tra tutti gli utenti della pagina: si apre digitando 67 e premendo uguale. I messaggi restano salvati e si rivedono ogni volta. Aspetto minimale, simile alla calcolatrice di un telefono.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f2f2f7;--panel:#fff;--text:#1c1c1e;--key:#e5e5ea;--op:#ff9f0a;--opt:#fff;--mine:#0a84ff;--other:#e5e5ea;--muted:#8e8e93;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#000;--panel:#1c1c1e;--text:#f2f2f7;--key:#333336;--other:#2c2c2e;--muted:#8e8e93}}
+:root[data-theme="dark"]{--bg:#000;--panel:#1c1c1e;--text:#f2f2f7;--key:#333336;--other:#2c2c2e}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;display:flex;justify-content:center;align-items:center}
+.calc{width:min(360px,100%);padding:16px}
+#display{min-height:110px;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-end;padding:8px 12px;overflow:hidden}
+#expr{color:var(--muted);font-size:18px;min-height:24px}
+#out{font-size:56px;font-weight:300;line-height:1.1;word-break:break-all;text-align:right}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.grid button{touch-action:manipulation;-webkit-tap-highlight-color:transparent;height:72px;border:0;border-radius:36px;background:var(--key);color:var(--text);font-size:28px;cursor:pointer}
+.grid button:active{filter:brightness(.85)}
+.grid .op{background:var(--op);color:#fff}
+.grid .zero{grid-column:span 2;text-align:left;padding-left:28px}
+#chat{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);z-index:5}
+#chat.open{display:flex}
+.top{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:var(--panel);border-bottom:1px solid var(--key)}
+.top b{font-size:17px}
+.top button{border:0;background:none;color:var(--mine);font-size:16px;cursor:pointer}
+#msgs{flex:1;overflow-y:auto;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.m{max-width:80%;padding:8px 12px;border-radius:16px;background:var(--other);word-wrap:break-word}
+.m.me{align-self:flex-end;background:var(--mine);color:#fff}
+.m small{display:block;font-size:11px;opacity:.7;margin-bottom:2px}
+.note{text-align:center;color:var(--muted);font-size:13px;padding:8px}
+.bar{display:flex;gap:8px;padding:10px 12px;background:var(--panel);border-top:1px solid var(--key)}
+.bar input{flex:1;padding:10px 14px;border-radius:20px;border:1px solid var(--key);background:var(--bg);color:var(--text);font-size:16px}
+.bar button{border:0;border-radius:20px;background:var(--mine);color:#fff;padding:0 18px;font-size:16px;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="calc">
+  <div id="display"><div id="expr"></div><div id="out">0</div></div>
+  <div class="grid" id="keys"></div>
+</div>
+
+<div id="chat">
+  <div class="top"><button id="back">‹ Calcolatrice</button><b>Chat segreta</b><input id="nick" placeholder="Il tuo nome" maxlength="20" style="width:90px;border:0;border-bottom:1px solid var(--key);background:none;color:var(--text);font-size:14px;text-align:right"></div>
+  <div id="msgs"><div class="note">Caricamento…</div></div>
+  <div class="bar"><input id="txt" placeholder="Scrivi un messaggio…" maxlength="500" autocomplete="off"><button id="send">Invia</button></div>
+</div>
+
+<script>
+// ---------- Calcolatrice ----------
+const layout=[["C","±","%","÷"],["7","8","9","×"],["4","5","6","−"],["1","2","3","+"],["0",".","="]];
+const keys=document.getElementById("keys"),out=document.getElementById("out"),exprEl=document.getElementById("expr");
+let cur="0",acc=null,op=null,fresh=false;
+layout.flat().forEach(k=>{const b=document.createElement("button");b.textContent=k;
+  if("÷×−+=".includes(k))b.className="op";if(k==="0")b.className="zero";
+  b.onclick=()=>press(k);keys.appendChild(b);});
+function show(){out.textContent=cur;exprEl.textContent=acc!==null&&op?acc+" "+op:"";}
+function calc(a,o,b){a=parseFloat(a);b=parseFloat(b);
+  const r=o==="+"?a+b:o==="−"?a-b:o==="×"?a*b:b===0?NaN:a/b;
+  return isNaN(r)?"Errore":String(parseFloat(r.toPrecision(12)));}
+function press(k){
+  if(cur==="Errore"&&k!=="C")return;
+  if(/\d/.test(k)){cur=(cur==="0"||fresh)?k:cur+k;fresh=false;}
+  else if(k==="."){if(fresh){cur="0.";fresh=false;}else if(!cur.includes("."))cur+=".";}
+  else if(k==="C"){cur="0";acc=null;op=null;fresh=false;}
+  else if(k==="±"){if(cur!=="0")cur=cur.startsWith("-")?cur.slice(1):"-"+cur;}
+  else if(k==="%"){cur=String(parseFloat(cur)/100);}
+  else if(k==="="){
+    // Easter egg: 67 e uguale, senza operazioni in corso
+    if(cur==="67"&&op===null&&!fresh){openChat();return;}
+    if(op!==null){cur=calc(acc,op,cur);acc=null;op=null;fresh=true;}
+  }else{
+    if(op!==null&&!fresh)cur=calc(acc,op,cur);
+    acc=cur;op=k;fresh=true;
+  }
+  show();
+}
+document.addEventListener("keydown",e=>{
+  if(document.getElementById("chat").classList.contains("open"))return;
+  const k=e.key;
+  if(/^[0-9.]$/.test(k))press(k);
+  else if(k==="Enter"||k==="="){e.preventDefault();press("=");}
+  else if(k==="+")press("+");
+  else if(k==="-")press("−");
+  else if(k==="*"||k==="x")press("×");
+  else if(k==="/"){e.preventDefault();press("÷");}
+  else if(k==="%")press("%");
+  else if(k==="Backspace"){cur=cur.length>1&&!fresh?cur.slice(0,-1):"0";show();}
+  else if(k==="Escape"||k==="c"||k==="C")press("C");
+});
+document.getElementById("back").onclick=()=>{document.getElementById("chat").classList.remove("open");cur="0";acc=null;op=null;fresh=false;show();};
+show();
+</script>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getFirestore,collection,addDoc,query,orderBy,limit,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+// >>>>>> INCOLLA QUI LE TUE CHIAVI FIREBASE (vedi guida) <<<<<<
+const firebaseConfig = {
+  apiKey: "AIzaSyBPh7eXOjfI7QMx9W87PXuIwp80VkkTXew",
+  authDomain: "calcolatrice-15569.firebaseapp.com",
+  projectId: "calcolatrice-15569",
+  storageBucket: "calcolatrice-15569.firebasestorage.app",
+  messagingSenderId: "246920603453",
+  appId: "1:246920603453:web:9f072d51eb2efcd9020754",
+  measurementId: "G-SKTQWXETED"
+};
+// >>>>>> FINE <<<<<<
+
+const chat=document.getElementById("chat"),msgs=document.getElementById("msgs"),txt=document.getElementById("txt"),nick=document.getElementById("nick");
+let db=null,started=false,myName="",roomCode="";
+try{myName=localStorage.getItem("calc-name")||"";}catch(e){}
+try{roomCode=localStorage.getItem("calc-room")||"";}catch(e){}
+const myId=(()=>{try{let i=localStorage.getItem("calc-id");if(!i){i=Math.random().toString(36).slice(2);localStorage.setItem("calc-id",i);}return i;}catch(e){return "anon"+Math.random().toString(36).slice(2);}})();
+const roomMessages=()=>collection(db,"rooms",roomCode,"messages");
+function note(t){msgs.innerHTML="";const d=document.createElement("div");d.className="note";d.textContent=t;msgs.appendChild(d);}
+function render(docs){
+  msgs.innerHTML="";
+  if(!docs.length){note("Nessun messaggio ancora. Scrivi il primo!");return;}
+  docs.forEach(m=>{const d=document.createElement("div");d.className="m"+(m.uid===myId?" me":"");
+    const n=document.createElement("small");n.textContent=(m.name||"Anonimo")+" · "+new Date(m.ts).toLocaleString("it-IT",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+    const t=document.createElement("div");t.textContent=m.text;
+    d.append(n,t);msgs.appendChild(d);});
+  msgs.scrollTop=msgs.scrollHeight;
+}
+window.openChat=function(){
+  chat.classList.add("open");nick.value=myName;
+  if(started)return;started=true;
+  if(!roomCode){
+    const entered=prompt("Inserisci il codice stanza condiviso (20-64 caratteri casuali: lettere, numeri, trattini o underscore). Chiunque abbia il codice può leggere e inviare messaggi.");
+    if(entered===null){chat.classList.remove("open");started=false;return;}
+    roomCode=entered.trim();
+    if(!/^[A-Za-z0-9_-]{20,64}$/.test(roomCode)){
+      note("Codice non valido: deve avere almeno 20 caratteri e contenere solo lettere, numeri, trattini o underscore.");
+      started=false;return;
+    }
+    try{localStorage.setItem("calc-room",roomCode);}catch(e){}
+  }
+  if(firebaseConfig.apiKey==="INCOLLA_QUI"){note("Chiavi Firebase mancanti: incollale nel file.");started=false;return;}
+  try{
+    db=getFirestore(initializeApp(firebaseConfig));
+    const q=query(roomMessages(),orderBy("ts","desc"),limit(200));
+    onSnapshot(q,snap=>render(snap.docs.map(d=>d.data()).reverse()),
+      err=>note("Errore di caricamento: "+(err&&err.message||"riprova")));
+  }catch(e){note("Errore di connessione: "+e.message);started=false;}
+};
+async function send(){
+  const t=txt.value.trim();if(!t||!db||!roomCode)return;
+  myName=(nick.value.trim()||"Anonimo").slice(0,20);try{localStorage.setItem("calc-name",myName);}catch(e){}
+  txt.value="";
+  try{await addDoc(roomMessages(),{uid:myId,name:myName,text:t,ts:Date.now()});}
+  catch(e){txt.value=t;note("Invio non riuscito: "+(e&&e.message||"riprova"));}
+}
+document.getElementById("send").onclick=send;
+txt.addEventListener("keydown",e=>{if(e.key==="Enter")send();});
+</script>
+</body>
+</html>
